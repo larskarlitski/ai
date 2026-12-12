@@ -96,11 +96,15 @@ async function main(args) {
     if (response.message !== undefined)
       transcript("model", { message: response.message });
 
-    let results = {};
-    for (let call of response.toolCalls) {
-      transcript("toolCall", call);
-      let result = await run(call.arguments.command);
-      results[call.id] = result;
+    let results = [];
+    for (let { id, command } of response.toolCalls) {
+      transcript("toolCall", {
+        id,
+        tool: "execute",
+        arguments: { command }
+      });
+      let result = await run(command);
+      results.push({ id, result });
       transcript("toolResult", { result });
     }
 

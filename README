@@ -65,7 +65,7 @@ During operation, ai outputs JSONL events:
     "type": "toolCall",
     "timestamp": <ISO 8601 timestamp>,
     "payload": {
-      "id": <id>,
+      "id": <provider-supplied id, if present>,
       "tool": <tool name>,
       "arguments": { <argument name>: <argument value> }
     }
