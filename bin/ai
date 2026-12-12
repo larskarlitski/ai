@@ -3,7 +3,12 @@
 import * as Agent from "../lib/Agent.js";
 import * as streamconsumers from "node:stream/consumers";
 import os from "node:os";
+import path from "node:path";
 import process from "node:process";
+import child_process from "node:child_process";
+import util from "node:util";
+
+let execFile = util.promisify(child_process.execFile);
 
 import * as APIs from "../lib/APIs.js";
 
@@ -11,7 +16,7 @@ let help = `ai [--help] AGENT [PROMPT...]
 
 Run an agent non-interactively until it completes.
 
-AGENT is a directory containing configuration, instructions, and tools.
+AGENT is a directory containing configuration and instructions.
 
 PROMPT... is used as prompt text. If stdin is not a terminal, it is appended to
 the prompt.
@@ -30,23 +35,36 @@ function transcript(type, payload) {
   }));
 }
 
-async function runTools(tools, calls) {
-  let results = {};
+let script = `
+  bash -c "$1" 2>&1
+  code=$?
 
-  for (let call of calls) {
-    transcript("toolCall", call);
+  if ((code != 0)); then
+    echo
+    echo "Command failed with exit code $code"
+  fi
 
-    let tool = tools[call.tool];
-    let result = (tool === undefined
-      ? `Error: Unknown tool: ${call.tool}`
-      : await Agent.runTool(tool, call.arguments)
-    );
+  exit 0
+`;
 
-    results[call.id] = result;
-    transcript("toolResult", { result });
-  }
+async function run(command) {
+  let dir = "/" + path.basename(process.cwd());
 
-  return results;
+  let result = await execFile("bwrap", [
+    "--unshare-all",
+    "--clearenv",
+    "--ro-bind", "/usr", "/usr",
+    "--symlink", "usr/lib", "/lib",
+    "--symlink", "usr/lib64", "/lib64",
+    "--symlink", "usr/bin", "/bin",
+    "--symlink", "usr/sbin", "/sbin",
+    "--ro-bind", ".", dir,
+    "--chdir", dir,
+    "--",
+    "bash", "-c", script, "_", command
+  ]);
+
+  return result.stdout;
 }
 
 async function main(args) {
@@ -67,7 +85,7 @@ async function main(args) {
   let session = APIs.createSession(agent.api, agent.model, agent.baseURL, agent.credentialName);
 
   transcript("start", { agent, prompt });
-  let response = await session.start(agent.instructions, prompt, Object.values(agent.tools));
+  let response = await session.start(agent.instructions, prompt);
 
   for (;;) {
     if (response.toolCalls.length === 0) {
@@ -78,7 +96,14 @@ async function main(args) {
     if (response.message !== undefined)
       transcript("model", { message: response.message });
 
-    let results = await runTools(agent.tools, response.toolCalls);
+    let results = {};
+    for (let call of response.toolCalls) {
+      transcript("toolCall", call);
+      let result = await run(call.arguments.command);
+      results[call.id] = result;
+      transcript("toolResult", { result });
+    }
+
     response = await session.turn(results);
   }
 }
