@@ -10,8 +10,6 @@ AGENT is a directory containing configuration and instructions.
 PROMPT... is used as prompt text. If stdin is not a terminal, it is appended to
 the prompt.
 
-Writes a JSONL transcript to stdout.
-
 
 Agents
 ------
@@ -34,54 +32,3 @@ config.json:
 instructions.md
 
   High priority instructions for the agent.
-
-
-Transcripts
------------
-
-During operation, ai outputs JSONL events:
-
-  {
-    "type": "start",
-    "timestamp": <ISO 8601 timestamp>,
-    "payload": {
-      "agent": {
-        "model": <model configuration from config.json>,
-        "instructions": <contents of instructions.md>
-      },
-      "prompt": [ <user messages> ]
-    }
-  }
-
-  {
-    "type": "model",
-    "timestamp": <ISO 8601 timestamp>,
-    "payload": {
-      "message": <message from the model>
-    }
-  }
-
-  {
-    "type": "toolCall",
-    "timestamp": <ISO 8601 timestamp>,
-    "payload": {
-      "id": <provider-supplied id, if present>,
-      "tool": <tool name>,
-      "arguments": { <argument name>: <argument value> }
-    }
-  }
-
-  {
-    "type": "toolResult",
-    "timestamp": <ISO 8601 timestamp>,
-    "payload": {
-      "id": <id>,
-      "result": <tool output>
-    }
-  }
-
-  {
-    "type": "end",
-    "timestamp": <ISO 8601 timestamp>,
-    "payload": {}
-  }

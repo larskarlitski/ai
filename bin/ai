@@ -20,19 +20,9 @@ AGENT is a directory containing configuration and instructions.
 PROMPT... is used as prompt text. If stdin is not a terminal, it is appended to
 the prompt.
 
-Writes a JSONL transcript to stdout.
-
 Options:
   --help      Show this help.
 `;
-
-function transcript(type, payload) {
-  console.log(JSON.stringify({
-    type,
-    timestamp: new Date().toISOString(),
-    payload
-  }));
-}
 
 let script = `
   bash -c "$1" 2>&1
@@ -83,28 +73,19 @@ async function main(args) {
   let agent = await Agent.load(directory);
   let session = APIs.createSession(agent.api, agent.model, agent.baseURL, agent.credentialName);
 
-  transcript("start", { agent, prompt });
   let response = await session.start(agent.instructions, prompt);
 
   for (;;) {
     if (response.toolCalls.length === 0) {
-      transcript("end", { message: response.message ?? "" });
+      console.log(response.message);
+      console.log();
       break;
     }
 
-    if (response.message !== undefined)
-      transcript("model", { message: response.message });
-
     let results = [];
     for (let { id, command } of response.toolCalls) {
-      transcript("toolCall", {
-        id,
-        tool: "execute",
-        arguments: { command }
-      });
       let result = await run(command);
       results.push({ id, result });
-      transcript("toolResult", { result });
     }
 
     response = await session.turn(results);
