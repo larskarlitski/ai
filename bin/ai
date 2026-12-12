@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 
-import * as Agent from "../lib/Agent.js";
 import * as streamconsumers from "node:stream/consumers";
+import child_process from "node:child_process";
+import fs from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
-import child_process from "node:child_process";
 import util from "node:util";
 
 let execFile = util.promisify(child_process.execFile);
@@ -35,6 +35,32 @@ let script = `
 
   exit 0
 `;
+
+async function load(directory) {
+  let config = JSON.parse(
+    await fs.readFile(`${directory}/config.json`, "utf8")
+  );
+
+  let agent = {
+    directory,
+    model: config.model,
+    api: config.api,
+    baseURL: (typeof config.baseURL === "string"
+      ? config.baseURL.replace(/\/+$/, "")
+      : undefined
+    ),
+    credentialName: config.credentialName
+  }
+
+  try {
+    agent.instructions = await fs.readFile(`${directory}/instructions.md`, "utf8");
+  } catch (error) {
+    if (error.code !== "ENOENT")
+      throw error;
+  }
+
+  return agent;
+}
 
 async function run(command) {
   let dir = "/" + path.basename(process.cwd());
@@ -70,7 +96,7 @@ async function main(args) {
   if (!process.stdin.isTTY)
     prompt.push(await streamconsumers.text(process.stdin));
 
-  let agent = await Agent.load(directory);
+  let agent = await load(directory);
   let session = APIs.createSession(agent.api, agent.model, agent.baseURL, agent.credentialName);
 
   let response = await session.start(agent.instructions, prompt);
