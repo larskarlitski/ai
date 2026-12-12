@@ -2,7 +2,6 @@
 
 import * as Agent from "../lib/Agent.js";
 import * as streamconsumers from "node:stream/consumers";
-import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import child_process from "node:child_process";
