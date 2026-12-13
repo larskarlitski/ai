@@ -7,9 +7,11 @@ import path from "node:path";
 import process from "node:process";
 import util from "node:util";
 
-let execFile = util.promisify(child_process.execFile);
+import * as Anthropic from "../providers/Anthropic.js";
+import * as GoogleGenerateContent from "../providers/GoogleGenerateContent.js";
+import * as OpenAIResponses from "../providers/OpenAIResponses.js";
 
-import * as APIs from "../lib/APIs.js";
+let execFile = util.promisify(child_process.execFile);
 
 let help = `ai [--help] AGENT [PROMPT...]
 
@@ -37,20 +39,14 @@ let script = `
 `;
 
 async function load(directory) {
-  let config = JSON.parse(
+  let agent = {};
+
+  agent.config = JSON.parse(
     await fs.readFile(`${directory}/config.json`, "utf8")
   );
-
-  let agent = {
-    directory,
-    model: config.model,
-    api: config.api,
-    baseURL: (typeof config.baseURL === "string"
-      ? config.baseURL.replace(/\/+$/, "")
-      : undefined
-    ),
-    credentialName: config.credentialName
-  }
+  agent.config.baseURL = typeof agent.config.baseURL === "string"
+    ? agent.config.baseURL.replace(/\/+$/, "")
+    : undefined;
 
   try {
     agent.instructions = await fs.readFile(`${directory}/instructions.md`, "utf8");
@@ -60,6 +56,33 @@ async function load(directory) {
   }
 
   return agent;
+}
+
+function selectProvider({ api, model }) {
+  if (api === undefined) {
+    switch (model.split("-", 1)[0]) {
+      case "claude":
+        return Anthropic;
+      case "gemini":
+        return GoogleGenerateContent;
+      case "gpt":
+        return OpenAIResponses;
+      default:
+        throw new Error(`No API known for model "${model}"`);
+    }
+  }
+
+  switch (api) {
+    case "anthropic-messages":
+    case "anthropic-vertex":
+      return Anthropic;
+    case "google-generate-content":
+      return GoogleGenerateContent;
+    case "openai-responses":
+      return OpenAIResponses;
+    default:
+      throw new Error(`Unknown API: ${api}`);
+  }
 }
 
 async function run(command) {
@@ -97,24 +120,26 @@ async function main(args) {
     prompt.push(await streamconsumers.text(process.stdin));
 
   let agent = await load(directory);
-  let session = APIs.createSession(agent.api, agent.model, agent.baseURL, agent.credentialName);
-
-  let response = await session.start(agent.instructions, prompt);
+  let provider = selectProvider(agent.config);
+  let response = await provider.start(agent.config, agent.instructions, prompt);
 
   for (;;) {
-    if (response.toolCalls.length === 0) {
-      console.log(response.message);
+    if (response.messages.length > 0) {
+      for (let message of response.messages)
+        console.log(message);
       console.log();
-      break;
     }
 
+    if (response.commands.length === 0)
+      break;
+
     let results = [];
-    for (let { id, command } of response.toolCalls) {
+    for (let { id, command } of response.commands) {
       let result = await run(command);
       results.push({ id, result });
     }
 
-    response = await session.turn(results);
+    response = await provider.turn(agent.config, results, response.state);
   }
 }
 
