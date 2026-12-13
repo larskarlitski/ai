@@ -13,31 +13,6 @@ import * as OpenAIResponses from "../providers/OpenAIResponses.js";
 
 let execFile = util.promisify(child_process.execFile);
 
-let help = `ai [--help] AGENT [PROMPT...]
-
-Run an agent non-interactively until it completes.
-
-AGENT is a directory containing configuration and instructions.
-
-PROMPT... is used as prompt text. If stdin is not a terminal, it is appended to
-the prompt.
-
-Options:
-  --help      Show this help.
-`;
-
-let script = `
-  bash -c "$1" 2>&1
-  code=$?
-
-  if ((code != 0)); then
-    echo
-    echo "Command failed with exit code $code"
-  fi
-
-  exit 0
-`;
-
 async function load(directory) {
   let agent = {};
 
@@ -86,7 +61,19 @@ function selectProvider({ api, model }) {
 }
 
 async function run(command) {
+  let script = `
+    bash -c "$1" 2>&1
+    code=$?
+
+    if ((code != 0)); then
+      echo
+      echo "Command failed with exit code $code"
+    fi
+
+    exit 0
+  `;
   let dir = "/" + path.basename(process.cwd());
+  let result;
 
   let result = await execFile("bwrap", [
     "--unshare-all",
@@ -107,7 +94,16 @@ async function run(command) {
 
 async function main(args) {
   if (args[0] === "--help" || args[0] === "-h") {
-    console.log(help);
+    console.log("ai [--help] AGENT [PROMPT...]");
+    console.log();
+    console.log("Run an agent non-interactively until it completes.");
+    console.log();
+    console.log("  AGENT is a directory containing configuration and instructions.");
+    console.log();
+    console.log("  PROMPT... is used as prompt text. If stdin is not a terminal, it is appended to the prompt.");
+    console.log();
+    console.log("Options:");
+    console.log("  --help      Show this help.");
     return 0;
   }
 
