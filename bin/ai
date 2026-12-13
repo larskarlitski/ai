@@ -3,7 +3,6 @@
 import * as streamconsumers from "node:stream/consumers";
 import child_process from "node:child_process";
 import fs from "node:fs/promises";
-import path from "node:path";
 import process from "node:process";
 import util from "node:util";
 
@@ -15,6 +14,9 @@ let execFile = util.promisify(child_process.execFile);
 
 async function load(directory) {
   let agent = {};
+
+  agent.home = `${directory}/home`;
+  await fs.mkdir(agent.home, { recursive: true });
 
   agent.config = JSON.parse(
     await fs.readFile(`${directory}/config.json`, "utf8")
@@ -60,7 +62,7 @@ function selectProvider({ api, model }) {
   }
 }
 
-async function run(command) {
+async function run(home, command) {
   let script = `
     bash -c "$1" 2>&1
     code=$?
@@ -72,18 +74,19 @@ async function run(command) {
 
     exit 0
   `;
-  let dir = "/" + path.basename(process.cwd());
 
   let result = await execFile("bwrap", [
     "--unshare-all",
     "--clearenv",
+    "--setenv", "HOME", "/home/ai",
     "--ro-bind", "/usr", "/usr",
     "--symlink", "usr/lib", "/lib",
     "--symlink", "usr/lib64", "/lib64",
     "--symlink", "usr/bin", "/bin",
     "--symlink", "usr/sbin", "/sbin",
-    "--ro-bind", ".", dir,
-    "--chdir", dir,
+    "--bind", home, "/home/ai",
+    "--bind", ".", "/work",
+    "--chdir", "/work",
     "--",
     "bash", "-c", script, "_", command
   ]);
@@ -130,7 +133,7 @@ async function main(args) {
 
     let results = [];
     for (let { id, command } of response.commands) {
-      let result = await run(command);
+      let result = await run(agent.home, command);
       results.push({ id, result });
     }
 
