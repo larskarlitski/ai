@@ -73,7 +73,6 @@ async function run(command) {
     exit 0
   `;
   let dir = "/" + path.basename(process.cwd());
-  let result;
 
   let result = await execFile("bwrap", [
     "--unshare-all",
